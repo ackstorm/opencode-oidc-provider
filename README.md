@@ -85,6 +85,12 @@ on **v1 only**; the user's own `model` / `small_model` win. v2 ignores them for 
 | `<provider>/config.json` | Last good backend config (0600), used for 30 days when the backend is down. |
 | `<provider>/rotation.json` | The latest tokens this machine exchanged (0600): when processes race a refresh-token rotation, the loser adopts the winner's tokens from here instead of failing the request. |
 | `<provider>/skills/<name>/SKILL.md` | Skills delivered by the backend. |
+| `<provider>/tui-plugins.json` | The `cli.json` entries this plugin added (v2). |
+
+On v2 it also keeps the backend's `tuiPlugins` (npm packages at one exact
+version) in `$XDG_CONFIG_HOME/opencode/cli.json` (default `~/.config`): the
+entries it added follow the backend, every other entry is yours and stays, and
+a package you list yourself at any version is left to you.
 
 Tokens live in OpenCode's own credential store; the plugin never writes it.
 `rotation.json` is the one exception by design: OpenCode shares one credential

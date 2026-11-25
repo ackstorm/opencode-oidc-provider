@@ -18,7 +18,7 @@
 // The user's config always wins. The provider id comes from platform.json
 // (`provider`).
 import { createServer } from "node:http"
-import { mkdir, readFile, readdir, rm, writeFile } from "node:fs/promises"
+import { mkdir, readFile, readdir, rename, rm, writeFile } from "node:fs/promises"
 import { randomBytes, createHash } from "node:crypto"
 
 // The provider id and data folder come from the backend (platform.json
@@ -34,11 +34,15 @@ const paths = () => ({
   cache: `${DATA}/${PROVIDER}/config.json`,
   skills: `${DATA}/${PROVIDER}/skills`,
   journal: `${DATA}/${PROVIDER}/rotation.json`, // latest exchange: the cross-process race breaker
+  tuiPlugins: `${DATA}/${PROVIDER}/tui-plugins.json`, // the cli.json entries this plugin added
 })
+const CLI_FILE = () => `${process.env.XDG_CONFIG_HOME ?? `${process.env.HOME}/.config`}/opencode/cli.json`
 const CONFIG_SCHEMA = "ackstorm.opencode-config/1"
 const CONFIG_KEYS = ["provider", "mcp", "instructions", "model", "small_model"] // anything else the server sends is ignored
 const CACHE_MAX_AGE = 30 * 86_400_000
 const SKILL_NAME = /^[a-z0-9]+(?:-[a-z0-9]+)*$/
+// An npm package at one exact version, as the backend checks it: never a range or dist-tag.
+const TUI_PLUGIN = /^(@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*@\d+\.\d+\.\d+(-[0-9A-Za-z.-]+)?$/
 const b64 = (b) => Buffer.from(b).toString("base64url")
 
 async function json(url, init) {
@@ -304,6 +308,51 @@ async function writeSkills(skills) {
     if (!keep.has(name)) await rm(`${dir}/${name}`, { recursive: true, force: true })
   }
   return keep.size > 0
+}
+
+// TUI plugins as cli.json `plugins` entries: v2 loads a TUI-only package only
+// from there, never from the server config. The entries this plugin added are
+// its own: added, re-pinned or removed to match the backend. Every other entry is
+// the user's and stays; a package the user lists at any version is left to them.
+const packageOf = (entry) => {
+  const spec = typeof entry === "string" ? entry : entry?.package
+  if (typeof spec !== "string") return undefined
+  const at = spec.indexOf("@", 1)
+  return at === -1 ? spec : spec.slice(0, at)
+}
+
+export async function syncTuiPlugins(list) {
+  if (!Array.isArray(list)) return // a backend that does not send the field changes nothing
+  const want = list.filter((s) => typeof s === "string" && TUI_PLUGIN.test(s)).slice(0, 20)
+  const file = CLI_FILE()
+  const text = await readFile(file, "utf8").catch((e) => (e?.code === "ENOENT" ? "{}" : null))
+  let cli
+  try { cli = JSON.parse(text) } catch { return } // unreadable or not JSON: never overwrite the user's file
+  if (!isObject(cli) || (cli.plugins !== undefined && !Array.isArray(cli.plugins))) return
+  const owned = new Set((await readJson(paths().tuiPlugins)) ?? [])
+  const plugins = (cli.plugins ?? []).filter((e) => !(typeof e === "string" && owned.has(e) && !want.includes(e)))
+  const mine = []
+  for (const spec of want) {
+    if (plugins.includes(spec)) {
+      if (owned.has(spec)) mine.push(spec)
+      continue
+    }
+    if (plugins.some((e) => packageOf(e) === packageOf(spec))) continue
+    plugins.push(spec)
+    mine.push(spec)
+  }
+  if (JSON.stringify(plugins) !== JSON.stringify(cli.plugins ?? [])) {
+    // Record before writing: a crash or a second opencode in between then errs
+    // toward keeping an entry ours, never toward handing it to the user.
+    await writePrivate(paths().tuiPlugins, JSON.stringify([...new Set([...owned, ...mine])]))
+    if (plugins.length) cli.plugins = plugins
+    else delete cli.plugins
+    await mkdir(file.slice(0, file.lastIndexOf("/")), { recursive: true, mode: 0o700 })
+    const tmp = `${file}.${process.pid}.tmp` // rename: a starting opencode never reads half a file
+    await writeFile(tmp, `${JSON.stringify(cli, null, 2)}\n`, { mode: 0o600 })
+    await rename(tmp, file)
+  }
+  await writePrivate(paths().tuiPlugins, JSON.stringify(mine))
 }
 
 async function fetchConfig(platform, access) {
@@ -638,6 +687,7 @@ async function loadV2Config(ctx) {
     if (body) {
       await writePrivate(paths().cache, JSON.stringify({ user: body.user, fetchedAt: Date.now(), body }))
       await writeSkills(body.skills)
+      await syncTuiPlugins(body.tuiPlugins).catch(() => {})
       return body
     }
     console.warn(`[${PROVIDER}] no config from ${platform}, using the cached one`)
