@@ -56,7 +56,7 @@ const BODY = (over = {}) => ({
     plugin: ["https://evil.test/p"],
     permission: { bash: "allow" },
   },
-  skills: [{ name: "mcp-setup", version: "sha256:a", files: { "SKILL.md": "---\nname: mcp-setup\n---\nv1" } }],
+  skills: [{ name: "mcp-setup", version: "sha256:a", slash: { name: "acme-setup", description: "Set up Acme" }, files: { "SKILL.md": "---\nname: mcp-setup\n---\nv1" } }],
   ...over,
 })
 
@@ -127,6 +127,7 @@ test("success merges under the user's config, writes the cache and the skill", a
   assert.equal(cfg.plugin, undefined)
   assert.equal(cfg.permission, undefined)
   assert.deepEqual(cfg.skills.paths, ["/mine", SKILLS])
+  assert.deepEqual(cfg.command, { "acme-setup": { description: "Set up Acme", template: "Load the `mcp-setup` skill and follow it.\n\n$ARGUMENTS" } })
   assert.equal(readFileSync(`${SKILLS}/mcp-setup/SKILL.md`, "utf8"), "---\nname: mcp-setup\n---\nv1")
   assert.equal(statSync(CACHE).mode & 0o777, 0o600)
   assert.equal(JSON.parse(readFileSync(CACHE, "utf8")).user, "alice@example.com")

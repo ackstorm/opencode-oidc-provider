@@ -18,7 +18,7 @@ globalThis.fetch = async (input) => {
     schema: "ackstorm.opencode-config/1",
     auth: "ok",
     config: { provider: { acme: { name: "Acme", models: { "acme.smart": {}, "acme.think": { reasoning: true } } } } },
-    skills: [{ name: "acme-api", version: "sha256:a", files: { "SKILL.md": "---\nname: acme-api\ndescription: Use when the user mentions Acme.\n---\nbody" } }],
+    skills: [{ name: "acme-api", version: "sha256:a", slash: { name: "acme-setup", description: "Set up Acme" }, files: { "SKILL.md": "---\nname: acme-api\ndescription: Use when the user mentions Acme.\n---\nbody" } }],
   })
 }
 
@@ -46,10 +46,15 @@ function fakeCtx() {
   }
   const skills = state(() => [])
   skills.editor = (list) => ({ add: (s) => list.push(s) })
+  const commands = state(() => [])
+  commands.editor = (list) => ({ add: (c) => list.push(c) })
+  const prompts = []
   const noop = () => ({ editor: () => ({ set() {}, add() {} }), transform: async () => {}, reload: async () => {} })
   return {
     providers,
     skills,
+    commands,
+    prompts,
     login(c) {
       connection = c
       const done = new Promise((resolve, reject) => {
@@ -72,6 +77,8 @@ function fakeCtx() {
       provider: providers,
       mcp: noop(),
       skill: skills,
+      command: commands,
+      session: { prompt: async (p) => prompts.push(p) },
       event: {
         async *subscribe() {
           for (;;) {
@@ -108,6 +115,14 @@ test("v2: login and logout in the running service reload the provider", async ()
   // v2 never reads the frontmatter: without the description the skill is hidden from the model
   await f.skills.reload()
   assert.deepEqual(f.skills.value.map((s) => [s.id, s.description]), [["acme-api", "Use when the user mentions Acme."]])
+  await f.commands.reload()
+  assert.deepEqual(f.commands.value.map((c) => [c.name, c.description]), [["acme-setup", "Set up Acme"]])
+  await f.commands.value[0].execute({ sessionID: "s1", prompt: { text: "" }, delivery: "queue" })
+  await f.commands.value[0].execute({ sessionID: "s1", prompt: { text: "only GitLab", files: ["a"] }, delivery: "queue" })
+  assert.deepEqual(f.prompts, [
+    { sessionID: "s1", text: "Load the `acme-api` skill and follow it.", delivery: "queue" },
+    { sessionID: "s1", text: "Load the `acme-api` skill and follow it.\n\nonly GitLab", files: ["a"], delivery: "queue" },
+  ])
 
   await f.login(undefined)
   assert.deepEqual(f.providers.value, [])

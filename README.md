@@ -70,7 +70,7 @@ Pin a tag; bump it in the manifest to roll out a new plugin version.
 
 One file serves both: v1 loads `default.server` (`SsoAuth`, the `auth` +
 `config` hooks), v2 loads `default.setup` (integration OAuth methods with
-`refresh`, plus provider/MCP/skill transforms). v2 injects the credential by
+`refresh`, plus provider/MCP/skill/command transforms). v2 injects the credential by
 `integrationID` and refreshes it 5 minutes before expiry.
 
 The server's `model` / `small_model` (`<provider>/<name>`) are applied as defaults
@@ -84,7 +84,7 @@ on **v1 only**; the user's own `model` / `small_model` win. v2 ignores them for 
 | `<provider>/client.json` | The dynamic client registration (client id), renewed at sign-in once it is 60 days old. |
 | `<provider>/config.json` | Last good backend config (0600), used for 30 days when the backend is down. |
 | `<provider>/rotation.json` | The latest tokens this machine exchanged (0600): when processes race a refresh-token rotation, the loser adopts the winner's tokens from here instead of failing the request. |
-| `<provider>/skills/<name>/SKILL.md` | Skills delivered by the backend. |
+| `<provider>/skills/<name>/SKILL.md` | Skills delivered by the backend. One with `slash: { name, description }` also gets that slash command, which loads it. |
 | `<provider>/tui-plugins.json` | The `cli.json` entries this plugin added (v2). |
 
 On v2 it also keeps the backend's `tuiPlugins` (npm packages at one exact
