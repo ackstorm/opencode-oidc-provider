@@ -1,7 +1,7 @@
 # opencode-oidc-provider
 
 OpenCode plugin for engines **v1 and v2**. Signs OpenCode in to a GenAI
-platform's model gateway (OAuth: browser or device code, with automatic token
+platform's model gateway (OAuth: device code or browser, with automatic token
 refresh) and, at every start, fills in the user's models, MCP servers and skills
 from that platform's backend. The user's own config always wins.
 
@@ -20,9 +20,11 @@ the authorization server, so a moved one needs no restart. On v2, signing in or
 out also reloads models, MCP servers and skills in the running background
 service: no `opencode service restart` needed.
 
-Headless machine: pick the device-code method. On opencode v2 without a
-browser, put a stub `xdg-open` on `PATH` (`printf '#!/bin/sh\necho "$1"\n'`),
-or the CLI exits instead of printing the login URL.
+The device-code method comes first: it works from any machine, headless ones
+included. The browser method needs a browser on the machine OpenCode runs on.
+On opencode v2 without a browser, put a stub `xdg-open` on `PATH`
+(`printf '#!/bin/sh\necho "$1"\n'`), or the CLI exits instead of printing the
+login URL.
 
 ### Manual install
 

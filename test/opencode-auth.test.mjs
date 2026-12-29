@@ -62,7 +62,7 @@ test("a login registers once and a refresh reuses that identity", async () => {
   const f = fakeClient()
   const plugin = await SsoAuth({ client: f.client }, OPTIONS)
   assert.equal(plugin.auth.provider, "acme")
-  const { url, callback } = await plugin.auth.methods[0].authorize()
+  const { url, callback } = await plugin.auth.methods[1].authorize()
   assert.match(url, /client_id=c1/)
   // Deliver the callback ourselves on the listener the plugin opened.
   const u = new URL(url)
@@ -100,7 +100,7 @@ test("every login re-discovers: a moved authorization server is used without a r
   const { SsoAuth: Fresh } = await import("../index.mjs?relogin")
   // Its own provider: the move rewrites client.json, which other tests share.
   const plugin = await Fresh({ client: fakeClient().client }, { ...OPTIONS, provider: "acme-moved" })
-  const device = plugin.auth.methods[1]
+  const device = plugin.auth.methods[0]
   assert.match((await device.authorize()).url, /^https:\/\/as\.test\//)
   const MOVED = "https://moved.test"
   const base = globalThis.fetch
@@ -147,7 +147,7 @@ async function fetchRaw(redirect, query) {
 test("the device method opens the verification URL and polls until the user has signed in", async () => {
   const f = fakeClient()
   const plugin = await SsoAuth({ client: f.client }, OPTIONS)
-  const method = plugin.auth.methods[1]
+  const method = plugin.auth.methods[0]
   assert.match(method.label, /device code/)
   const { url, instructions, callback } = await method.authorize()
   assert.equal(url, `${ISSUER}/device?user_code=BCDF-GHJK`)
@@ -156,8 +156,8 @@ test("the device method opens the verification URL and polls until the user has 
   assert.equal(result.type, "success")
   assert.equal(result.access, "a-device")
   assert.equal(devicePolls, 2, "one authorization_pending, then the token")
-  // Loopback stays the default method (OpenWork and the CLI take methods[0]).
-  assert.equal(plugin.auth.methods[0].label, "SSO (browser)")
+  // The default method works from any machine (OpenWork and the CLI take methods[0]).
+  assert.deepEqual(plugin.auth.methods.map((m) => m.label), ["SSO (device code — sign in from another browser)", "SSO (browser)"])
 })
 
 // The AS drops a registration after 90 days and then answers a login with
@@ -194,7 +194,7 @@ test("a login registers again once the saved registration has aged; a refresh ke
     return base(input, init)
   }
   try {
-    const device = plugin.auth.methods[1]
+    const device = plugin.auth.methods[0]
 
     // A file without a timestamp: its age is unknown.
     save({ client_id: "c-old" })
@@ -227,6 +227,6 @@ test("the legacy install (no platform.json, no options) still discovers from the
   client.config = { providers: async () => ({ data: { providers: [{ id: "ai-platform", options: { baseURL: "https://api.test/v1" } }] } }) }
   const hooks = await Legacy({ client })
   assert.equal(hooks.auth.provider, "ai-platform")
-  const { url } = await hooks.auth.methods[1].authorize()
+  const { url } = await hooks.auth.methods[0].authorize()
   assert.match(url, /^https:\/\/as\.test\/device/)
 })
