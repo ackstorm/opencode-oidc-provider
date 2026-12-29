@@ -181,6 +181,12 @@ const browserRefresh = async (credential) => {
   return f.methods.find((m) => m.method?.id === "sso-browser").refresh(credential)
 }
 
+test("v2: the device-code method is registered first, then the browser one", async () => {
+  const f = fakeCtx()
+  await plugin.setup(f.ctx)
+  assert.deepEqual(f.methods.map((m) => m.method.id), ["sso-device", "sso-browser"])
+})
+
 test("v2: a refresh token the journal lists as `previous` is adopted, not spent", async () => {
   journal(winnerJournal())
   const before = tokenCalls

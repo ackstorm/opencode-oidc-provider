@@ -467,6 +467,34 @@ export async function SsoAuth({ client }, options = {}) {
       methods: [
         {
           type: "oauth",
+          label: "SSO (device code — sign in from another browser)",
+          async authorize() {
+            const d = await discover(client, options, true)
+            if (!d.as.device_authorization_endpoint) throw new Error("the authorization server does not offer the device grant")
+            const client_id = await clientId(d)
+            const da = await json(d.as.device_authorization_endpoint, {
+              method: "POST",
+              headers: { "content-type": "application/x-www-form-urlencoded" },
+              body: new URLSearchParams({ client_id }),
+            })
+            return {
+              url: da.verification_uri_complete ?? da.verification_uri,
+              method: "auto",
+              instructions: `Open the URL in any browser (this or another machine), confirm the code ${da.user_code} and sign in. This session completes on its own.`,
+              async callback() {
+                try {
+                  const t = await pollDevice(d, { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: da.device_code, client_id }, da.interval, da.expires_in)
+                  await journalWrite(t, null) // a login replaces tokens; nothing was rotated
+                  return { type: "success", ...t }
+                } catch {
+                  return { type: "failed" }
+                }
+              },
+            }
+          },
+        },
+        {
+          type: "oauth",
           label: "SSO (browser)",
           async authorize() {
             const d = await discover(client, options, true)
@@ -492,34 +520,6 @@ export async function SsoAuth({ client }, options = {}) {
               async callback() {
                 try {
                   const t = await token(d, { grant_type: "authorization_code", code: await code, redirect_uri, client_id, code_verifier: verifier })
-                  await journalWrite(t, null) // a login replaces tokens; nothing was rotated
-                  return { type: "success", ...t }
-                } catch {
-                  return { type: "failed" }
-                }
-              },
-            }
-          },
-        },
-        {
-          type: "oauth",
-          label: "SSO (device code — sign in from another browser)",
-          async authorize() {
-            const d = await discover(client, options, true)
-            if (!d.as.device_authorization_endpoint) throw new Error("the authorization server does not offer the device grant")
-            const client_id = await clientId(d)
-            const da = await json(d.as.device_authorization_endpoint, {
-              method: "POST",
-              headers: { "content-type": "application/x-www-form-urlencoded" },
-              body: new URLSearchParams({ client_id }),
-            })
-            return {
-              url: da.verification_uri_complete ?? da.verification_uri,
-              method: "auto",
-              instructions: `Open the URL in any browser (this or another machine), confirm the code ${da.user_code} and sign in. This session completes on its own.`,
-              async callback() {
-                try {
-                  const t = await pollDevice(d, { grant_type: "urn:ietf:params:oauth:grant-type:device_code", device_code: da.device_code, client_id }, da.interval, da.expires_in)
                   await journalWrite(t, null) // a login replaces tokens; nothing was rotated
                   return { type: "success", ...t }
                 } catch {
@@ -813,15 +813,15 @@ export default {
       })
       editor.method.update({
         integrationID: PROVIDER,
-        method: { id: "sso-browser", type: "oauth", label: "SSO (browser)" },
-        authorize: () => authorizeBrowser(ctx.options),
-        refresh: (credential) => refreshCredential("sso-browser", credential, ctx.options),
-      })
-      editor.method.update({
-        integrationID: PROVIDER,
         method: { id: "sso-device", type: "oauth", label: "SSO (device code — sign in from another browser)" },
         authorize: () => authorizeDevice(ctx.options),
         refresh: (credential) => refreshCredential("sso-device", credential, ctx.options),
+      })
+      editor.method.update({
+        integrationID: PROVIDER,
+        method: { id: "sso-browser", type: "oauth", label: "SSO (browser)" },
+        authorize: () => authorizeBrowser(ctx.options),
+        refresh: (credential) => refreshCredential("sso-browser", credential, ctx.options),
       })
     })
 
