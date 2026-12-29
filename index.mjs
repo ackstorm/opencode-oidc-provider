@@ -395,6 +395,8 @@ async function applyConfig(cfg, { client, options }) {
     cfg.skills = isObject(cfg.skills) ? cfg.skills : {}
     cfg.skills.paths = Array.isArray(cfg.skills.paths) ? cfg.skills.paths : []
     if (!cfg.skills.paths.includes(paths().skills)) cfg.skills.paths.push(paths().skills)
+    for (const c of skillCommands(body.skills))
+      cfg.command = { [c.name]: { description: c.description, template: `${c.prompt}\n\n$ARGUMENTS` }, ...cfg.command }
   }
 }
 
@@ -541,7 +543,7 @@ export async function SsoAuth({ client }, options = {}) {
 // ---- opencode v2 (2.0.18+) -------------------------------------------------
 //
 // v2 replaces the v1 `config(cfg)` hook with typed transforms (ctx.provider,
-// ctx.mcp, ctx.skill) and moves auth from `methods: [...]` to
+// ctx.mcp, ctx.skill, ctx.command) and moves auth from `methods: [...]` to
 // `ctx.integration.transform`, registering real oauth-type methods with a
 // `refresh` callback. Unlike v1, opencode itself persists credentials and
 // calls `refresh` automatically (packages/core/src/integration.ts:695-698,
@@ -698,6 +700,14 @@ async function loadV2Config(ctx) {
   }
 }
 
+// A delivered skill may ask for a slash command: slash: { name, description }.
+// The server sends no prompt (a v1 template can run shell); this is the prompt.
+function skillCommands(skills) {
+  return (Array.isArray(skills) ? skills : [])
+    .filter((s) => [s?.name, s?.slash?.name].every((n) => typeof n === "string" && SKILL_NAME.test(n)))
+    .map((s) => ({ name: s.slash.name, description: String(s.slash.description ?? ""), prompt: `Load the \`${s.name}\` skill and follow it.` }))
+}
+
 // v2 takes a skill as given and never reads its frontmatter: one without a
 // description is left out of the model's skill list and shown blank in /skills.
 // ponytail: single-line `description:` only (what our backends send); a YAML
@@ -758,6 +768,19 @@ async function registerV2Transforms(ctx, state) {
       } catch {}
     }
   })
+
+  await ctx.command.transform((editor) => {
+    for (const { name, description, prompt: text } of skillCommands(state.delivered?.skills)) {
+      try {
+        editor.add({
+          name,
+          description,
+          execute: ({ sessionID, prompt, delivery }) =>
+            ctx.session.prompt({ ...prompt, sessionID, delivery, text: `${text}\n\n${prompt.text}`.trim() }),
+        })
+      } catch {}
+    }
+  })
 }
 
 // v2's background service outlives `opencode auth login`: the credential lands
@@ -769,7 +792,7 @@ async function watchLogin(ctx, state) {
       if (e?.type !== "credential.switched" || e.data?.integrationID !== PROVIDER) continue
       try {
         state.delivered = await loadV2Config(ctx)
-        await Promise.all([ctx.provider.reload(), ctx.mcp.reload(), ctx.skill.reload()])
+        await Promise.all([ctx.provider.reload(), ctx.mcp.reload(), ctx.skill.reload(), ctx.command.reload()])
       } catch {} // one failed reload must not end the watch: the next login retries
     }
   } catch {} // ponytail: silent; worst case is the old behaviour (restart to pick up a login)
