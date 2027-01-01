@@ -717,7 +717,7 @@ function skillDescription(md) {
   return front.match(/^description:[ \t]*(.+?)[ \t]*$/m)?.[1].replace(/^(["'])(.*)\1$/, "$2")
 }
 
-// Registers provider+models, mcp servers and skills through the typed
+// Registers provider+models, mcp servers, skills and the default model through the typed
 // transforms, once; each run reads `state.delivered`.
 async function registerV2Transforms(ctx, state) {
   await ctx.provider.transform((editor) => {
@@ -781,6 +781,12 @@ async function registerV2Transforms(ctx, state) {
       } catch {}
     }
   })
+
+  // The user's own `model` is set through the same default and wins.
+  await ctx.model.transform((editor) => {
+    const [, providerID, modelID] = String(state.delivered?.config?.model ?? "").match(/^([^/]+)\/(.+)$/) ?? []
+    if (modelID && !editor.default.get()) editor.default.set(providerID, modelID)
+  })
 }
 
 // v2's background service outlives `opencode auth login`: the credential lands
@@ -792,7 +798,7 @@ async function watchLogin(ctx, state) {
       if (e?.type !== "credential.switched" || e.data?.integrationID !== PROVIDER) continue
       try {
         state.delivered = await loadV2Config(ctx)
-        await Promise.all([ctx.provider.reload(), ctx.mcp.reload(), ctx.skill.reload(), ctx.command.reload()])
+        await Promise.all([ctx.provider.reload(), ctx.mcp.reload(), ctx.skill.reload(), ctx.command.reload(), ctx.model?.reload()])
       } catch {} // one failed reload must not end the watch: the next login retries
     }
   } catch {} // ponytail: silent; worst case is the old behaviour (restart to pick up a login)

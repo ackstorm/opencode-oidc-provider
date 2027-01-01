@@ -75,9 +75,9 @@ One file serves both: v1 loads `default.server` (`SsoAuth`, the `auth` +
 `refresh`, plus provider/MCP/skill/command transforms). v2 injects the credential by
 `integrationID` and refreshes it 5 minutes before expiry.
 
-The server's `model` / `small_model` (`<provider>/<name>`) are applied as defaults
-on **v1 only**; the user's own `model` / `small_model` win. v2 ignores them for now
-(its core has `model.transform` → `default.set`, but plugin access is unverified).
+The server's `model` (`<provider>/<name>`) is the default on both engines; the
+user's own `model` wins. `small_model` is applied on **v1 only**: v2 plugins cannot
+set it.
 
 ## Files it writes (`$XDG_DATA_HOME/opencode`, default `~/.local/share/opencode`)
 

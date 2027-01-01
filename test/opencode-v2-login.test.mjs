@@ -17,7 +17,7 @@ globalThis.fetch = async (input) => {
   return Response.json({
     schema: "ackstorm.opencode-config/1",
     auth: "ok",
-    config: { provider: { acme: { name: "Acme", models: { "acme.smart": {}, "acme.think": { reasoning: true } } } } },
+    config: { model: "acme/acme.smart", provider: { acme: { name: "Acme", models: { "acme.smart": {}, "acme.think": { reasoning: true } } } } },
     skills: [{ name: "acme-api", version: "sha256:a", slash: { name: "acme-setup", description: "Set up Acme" }, files: { "SKILL.md": "---\nname: acme-api\ndescription: Use when the user mentions Acme.\n---\nbody" } }],
   })
 }
@@ -49,10 +49,14 @@ function fakeCtx() {
   const commands = state(() => [])
   commands.editor = (list) => ({ add: (c) => list.push(c) })
   const prompts = []
+  // core/src/config/plugin/provider.ts sets the user's own `model` the same way.
+  const models = state(() => ({}))
+  models.editor = (v) => ({ default: { get: () => v.default, set: (providerID, modelID) => (v.default = { providerID, modelID }) } })
   const noop = () => ({ editor: () => ({ set() {}, add() {} }), transform: async () => {}, reload: async () => {} })
   return {
     providers,
     skills,
+    models,
     commands,
     prompts,
     login(c) {
@@ -75,6 +79,7 @@ function fakeCtx() {
         },
       },
       provider: providers,
+      model: models,
       mcp: noop(),
       skill: skills,
       command: commands,
@@ -156,6 +161,24 @@ test("v2: a dead refresh token keeps the cached provider and names the re-login"
   } finally {
     globalThis.fetch = realFetch
   }
+})
+
+test("v2: the server's model is the default, the user's own model wins", async () => {
+  const f = fakeCtx()
+  await plugin.setup(f.ctx)
+  await f.models.reload()
+  assert.equal(f.models.value.default, undefined) // signed out
+
+  await f.login({ type: "credential", id: "cred_1" })
+  await settle()
+  assert.deepEqual(f.models.value.default, { providerID: "acme", modelID: "acme.smart" })
+
+  const own = fakeCtx()
+  await own.ctx.model.transform((editor) => editor.default.set("mine", "x/y"))
+  await plugin.setup(own.ctx)
+  await own.login({ type: "credential", id: "cred_1" })
+  await settle()
+  assert.deepEqual(own.models.value.default, { providerID: "mine", modelID: "x/y" })
 })
 
 // The service runs setup() once per location (each directory a TUI opens) in one
