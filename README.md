@@ -21,7 +21,8 @@ out also reloads models, MCP servers and skills in the running background
 service: no `opencode service restart` needed.
 
 The device-code method comes first: it works from any machine, headless ones
-included. The browser method needs a browser on the machine OpenCode runs on.
+included. The browser method needs a browser on the machine OpenCode runs on, so
+it is not offered on Linux without `DISPLAY` or `WAYLAND_DISPLAY`.
 On opencode v2 without a browser, put a stub `xdg-open` on `PATH`
 (`printf '#!/bin/sh\necho "$1"\n'`), or the CLI exits instead of printing the
 login URL.
