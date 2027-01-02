@@ -8,6 +8,7 @@ import { mkdtempSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { tmpdir } from "node:os"
 
 process.env.XDG_DATA_HOME = mkdtempSync(`${tmpdir()}/opencode-auth-`)
+process.env.DISPLAY = ":0" // the browser method needs a screen
 const { SsoAuth } = await import("../index.mjs")
 
 const ISSUER = "https://as.test"
@@ -158,6 +159,18 @@ test("the device method opens the verification URL and polls until the user has 
   assert.equal(devicePolls, 2, "one authorization_pending, then the token")
   // The default method works from any machine (OpenWork and the CLI take methods[0]).
   assert.deepEqual(plugin.auth.methods.map((m) => m.label), ["SSO (device code — sign in from another browser)", "SSO (browser)"])
+})
+
+test("without a screen only the device method is offered", { skip: process.platform !== "linux" }, async () => {
+  const { DISPLAY, WAYLAND_DISPLAY } = process.env
+  delete process.env.DISPLAY
+  delete process.env.WAYLAND_DISPLAY
+  try {
+    const plugin = await SsoAuth({ client: fakeClient().client }, OPTIONS)
+    assert.deepEqual(plugin.auth.methods.map((m) => m.label), ["SSO (device code — sign in from another browser)"])
+  } finally {
+    Object.assign(process.env, { DISPLAY }, WAYLAND_DISPLAY && { WAYLAND_DISPLAY })
+  }
 })
 
 // The AS drops a registration after 90 days and then answers a login with

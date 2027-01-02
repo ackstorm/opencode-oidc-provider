@@ -54,6 +54,10 @@ async function json(url, init) {
   return r.json()
 }
 
+// The browser method comes back to 127.0.0.1, so it only ends in a browser on this machine:
+// on Linux without a display (a server, a container) it is not offered. ach-cli uses the same rule.
+const hasBrowser = () => process.platform !== "linux" || Boolean(process.env.DISPLAY || process.env.WAYLAND_DISPLAY)
+
 // Where this plugin's backend is. platform.json is written into the tarball by
 // the backend that served it; options come from ["<url>", {...}] in opencode.json.
 let platformFile
@@ -529,7 +533,7 @@ export async function SsoAuth({ client }, options = {}) {
             }
           },
         },
-      ],
+      ].slice(0, hasBrowser() ? 2 : 1),
     },
     // Runs at every opencode start, before providers/agents read the config.
     async config(cfg) {
@@ -823,6 +827,7 @@ export default {
         authorize: () => authorizeDevice(ctx.options),
         refresh: (credential) => refreshCredential("sso-device", credential, ctx.options),
       })
+      if (!hasBrowser()) return
       editor.method.update({
         integrationID: PROVIDER,
         method: { id: "sso-browser", type: "oauth", label: "SSO (browser)" },

@@ -13,6 +13,7 @@ process.env.OIDC_JOURNAL_POLL_MS = "20"
 process.env.OIDC_JOURNAL_GRACE_MS = "400"
 process.env.OIDC_ROTATING_WAIT_MS = "1500"
 process.env.XDG_DATA_HOME = mkdtempSync(`${tmpdir()}/opencode-race-`)
+process.env.DISPLAY = ":0" // the browser method needs a screen
 const { SsoAuth, default: plugin } = await import("../index.mjs")
 const HOME = `${process.env.XDG_DATA_HOME}/opencode/acme`
 const JOURNAL = `${HOME}/rotation.json`
@@ -185,6 +186,19 @@ test("v2: the device-code method is registered first, then the browser one", asy
   const f = fakeCtx()
   await plugin.setup(f.ctx)
   assert.deepEqual(f.methods.map((m) => m.method.id), ["sso-device", "sso-browser"])
+})
+
+test("v2: without a screen only the device-code method is registered", { skip: process.platform !== "linux" }, async () => {
+  const { DISPLAY, WAYLAND_DISPLAY } = process.env
+  delete process.env.DISPLAY
+  delete process.env.WAYLAND_DISPLAY
+  try {
+    const f = fakeCtx()
+    await plugin.setup(f.ctx)
+    assert.deepEqual(f.methods.map((m) => m.method.id), ["sso-device"])
+  } finally {
+    Object.assign(process.env, { DISPLAY }, WAYLAND_DISPLAY && { WAYLAND_DISPLAY })
+  }
 })
 
 test("v2: a refresh token the journal lists as `previous` is adopted, not spent", async () => {
